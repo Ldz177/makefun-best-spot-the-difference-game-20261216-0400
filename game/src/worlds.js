@@ -107,8 +107,8 @@ export const WORLDS = [
   },
 ];
 
-export const PUZZLES_PER_WORLD = 16;
-export const TOTAL_PUZZLES = WORLDS.length * PUZZLES_PER_WORLD; // 160
+export const PUZZLES_PER_WORLD = 24;
+export const TOTAL_PUZZLES = WORLDS.length * PUZZLES_PER_WORLD; // 240
 
 // The twelve ways a picture can lie to you. Every puzzle mixes several.
 export const DIFF_TYPES = [

@@ -150,6 +150,55 @@ function groundBands(ctx, world, rng) {
   }
 }
 
+// Small ground detail scattered with perspective: tiny and pale near the
+// horizon, bigger and darker in front — grass tufts, pebbles, petals, foam.
+function groundDetail(ctx, world, rng) {
+  for (let i = 0; i < 150; i++) {
+    const y = 368 + Math.pow(rng.next(), 1.35) * (H - 380);
+    const t = (y - 368) / (H - 368); // 0 horizon -> 1 front
+    const x = rng.range(6, W - 6), r = 1.6 + t * 5.2;
+    ctx.globalAlpha = 0.14 + t * 0.3;
+    if (world.water) { // foam flecks / sparkle on the water
+      ellipse(ctx, x, y, r * 2.1, r * 0.42, '#eaf9ff');
+    } else if (rng.chance(0.55)) { // grass / fern tuft: three blades
+      ctx.strokeStyle = shade(world.ground2, -0.25);
+      ctx.lineWidth = 1 + t * 1.6; ctx.lineCap = 'round';
+      for (const dx of [-r, 0, r]) {
+        ctx.beginPath(); ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + dx * 0.4, y - r * 1.5, x + dx, y - r * 2.3); ctx.stroke();
+      }
+    } else { // pebble / petal / snow lump with a lit top
+      ellipse(ctx, x, y, r * 1.25, r * 0.62, shade(world.ground2, -0.18));
+      ellipse(ctx, x - r * 0.3, y - r * 0.28, r * 0.62, r * 0.3, 'rgba(255,255,255,0.55)');
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Soft silhouetted foliage framing the bottom corners — the classic
+// picture-book foreground that makes the scene feel deep. Dark, blurred
+// shapes only (no hard detail), identical in both panels.
+function foregroundFrame(ctx, world, rng) {
+  const col = shade(world.ground2, -0.42);
+  for (const side of [0, 1]) {
+    const cx = side ? W + 26 : -26;
+    for (let i = 0; i < 9; i++) {
+      const x = cx + (side ? -1 : 1) * rng.range(0, 118);
+      const y = H + rng.range(-6, 26) - rng.range(0, 54);
+      const r = rng.range(30, 74);
+      ctx.globalAlpha = rng.range(0.32, 0.55);
+      circle(ctx, x, y, r, col);
+    }
+    // a few hanging leaves from the top corner
+    for (let i = 0; i < 5; i++) {
+      const x = cx + (side ? -1 : 1) * rng.range(0, 84);
+      ctx.globalAlpha = rng.range(0.2, 0.38);
+      ellipse(ctx, x, rng.range(-24, 16), rng.range(16, 34), rng.range(9, 18), col, rng.range(-0.7, 0.7));
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 export function drawBackdrop(ctx, world, seed) {
   const rng = makeRng('backdrop-' + seed + '-' + world.id);
   const sky = ctx.createLinearGradient(0, 0, 0, 380);
@@ -159,7 +208,15 @@ export function drawBackdrop(ctx, world, seed) {
   if (world.id === 'reef') skyStars(ctx, rng, 60, 420); // marine snow
   celestial(ctx, world, rng);
   farSilhouette(ctx, world, rng);
+  // Horizon haze: a pale band where far silhouette meets ground.
+  const hz = ctx.createLinearGradient(0, 306, 0, 392);
+  hz.addColorStop(0, 'rgba(255,255,255,0)');
+  hz.addColorStop(0.55, alpha(world.sky[2], 0.34));
+  hz.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hz; ctx.fillRect(0, 306, W, 86);
   groundBands(ctx, world, rng);
+  groundDetail(ctx, world, rng);
+  foregroundFrame(ctx, world, rng);
 }
 
 export function drawFinish(ctx, seed) {

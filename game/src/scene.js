@@ -1,6 +1,6 @@
 // Pure puzzle generation: seed -> two element lists (A and B) + the exact
 // list of differences between them. No DOM here, so dev/test-logic.mjs can
-// import this in Node and prove all 160 campaign puzzles (and a year of
+// import this in Node and prove all 240 campaign puzzles (and a year of
 // dailies) are valid: exact difference count, in bounds, non-overlapping.
 import { makeRng, clamp } from './rng.js';
 import { WORLDS, PUZZLES_PER_WORLD, DIFF_TYPES, DIFF_LABELS } from './worlds.js';
@@ -55,8 +55,12 @@ function scatter(rng, world) {
     while (placed < count && tries < count * 60) {
       tries++;
       const kind = rng.pick(world[band.pool]);
-      const s = rng.range(band.s[0], band.s[1]);
       const x = rng.range(52, W - 52), y = rng.range(band.y[0], band.y[1]);
+      // Depth cue: lower in the picture = nearer = larger. Within a band the
+      // scale ramps ~±20% top-to-bottom, on top of the band's own size range,
+      // so a house at the horizon is visibly smaller than one in front.
+      const bandT = (y - band.y[0]) / (band.y[1] - band.y[0]);
+      const s = rng.range(band.s[0], band.s[1]) * (0.8 + 0.42 * bandT);
       const r = (KIND_R[kind] || 30) * s;
       if (x - r < 8 || x + r > W - 8 || y - r < 6 || y + r > H - 4) continue;
       if (els.some((e) => e.band === band.key && Math.hypot(e.x - x, e.y - y) < band.gap)) continue;
@@ -69,6 +73,7 @@ function scatter(rng, world) {
         pattern: PATTERNED.has(kind) ? rng.int(0, 2) : 0,
         glow: rng.chance(0.35),
         num: rng.int(1, 12), shadow: band.key !== 'sky',
+        depth: clamp((y - 36) / (H - 72), 0, 1),
         seed: rng.int(1, 999999),
       });
       placed++;
@@ -169,7 +174,8 @@ export function generatePuzzle(seedStr, worldIndex, diffCount) {
         c: rng.int(0, world.accents.length - 1), c2: rng.int(0, world.accents.length - 1),
         variant: rng.int(0, 3), flip: NUMBERED.has(kind) ? false : rng.chance(0.5),
         pattern: PATTERNED.has(kind) ? rng.int(0, 2) : 0,
-        glow: rng.chance(0.4), num: rng.int(1, 12), shadow: true, seed: rng.int(1, 999999),
+        glow: rng.chance(0.4), num: rng.int(1, 12), shadow: true,
+        depth: clamp((y - 36) / (H - 72), 0, 1), seed: rng.int(1, 999999),
       };
       b.push(el);
       diffs.push({
@@ -204,11 +210,12 @@ export function generatePuzzle(seedStr, worldIndex, diffCount) {
   };
 }
 
-// Campaign: 10 worlds x 16 puzzles. Differences grow 5 -> 10 within a world.
+// Campaign: 10 worlds x 24 puzzles = 240. Differences grow 5 -> 11 across
+// each world (a new difference roughly every three or four puzzles).
 export function campaignPuzzle(index) {
   const worldIndex = Math.floor(index / PUZZLES_PER_WORLD);
   const inWorld = index % PUZZLES_PER_WORLD;
-  const diffCount = 5 + Math.floor(inWorld / 3); // 5,5,5,6,6,6,7,...10
+  const diffCount = 5 + Math.floor((inWorld * 7) / PUZZLES_PER_WORLD); // 5..11
   const p = generatePuzzle(`campaign-${index}-v3`, worldIndex, diffCount);
   p.index = index; p.inWorld = inWorld; p.title = `${p.world.name} ${inWorld + 1}`;
   return p;

@@ -4,7 +4,7 @@
 import { drawBackdrop, drawFinish } from './backdrop.js';
 import { NATURE } from './elements-nature.js';
 import { BUILT } from './elements-built.js';
-import { glowHalo, patternOverlay, shadowEllipse, circle } from './paint.js';
+import { glowHalo, patternOverlay, shadowEllipse, circle, alpha } from './paint.js';
 import { KIND_R, W, H } from './scene.js';
 
 const DRAW = { ...NATURE, ...BUILT };
@@ -16,13 +16,24 @@ export function drawElement(ctx, el, world) {
   const C = world.accents[el.c % world.accents.length];
   const C2 = world.accents[el.c2 % world.accents.length];
   const r = (KIND_R[el.kind] || 30) * el.s;
-  if (el.shadow && el.band !== 'sky') shadowEllipse(ctx, el.x, el.y + r * 0.82, r * 0.85);
+  const depth = el.depth ?? 0.7; // 0 = horizon, 1 = front row
+  if (el.shadow && el.band !== 'sky')
+    shadowEllipse(ctx, el.x, el.y + r * 0.84, r * 0.88, depth);
   if (el.glow) glowHalo(ctx, el.x, el.y, r * 1.9, '#ffd166');
   ctx.save();
+  // Atmospheric perspective: distant elements fade a little into the sky
+  // colour; the front row stays fully saturated. Identical in both panels.
+  ctx.globalAlpha = 0.8 + 0.2 * depth;
   ctx.translate(el.x, el.y);
   ctx.scale(el.s * (el.flip ? -1 : 1), el.s);
   fn(ctx, el, C, C2, world);
   ctx.restore();
+  if (depth < 0.62 && (el.band === 'far' || el.band === 'mid')) { // haze veil, ground bands only
+    ctx.save();
+    ctx.fillStyle = alpha(world.sky[2], (0.62 - depth) * 0.34);
+    ctx.beginPath(); ctx.ellipse(el.x, el.y, r * 1.05, r * 0.95, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
   if (el.pattern) patternOverlay(ctx, el.x, el.y, r * 0.62, el.pattern, 'rgba(255,255,255,0.85)');
 }
 

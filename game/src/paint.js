@@ -58,6 +58,10 @@ export function patternOverlay(ctx, x, y, r, pattern, color) {
   }
   ctx.restore();
 }
-export function shadowEllipse(ctx, x, y, rx) {
-  ellipse(ctx, x, y, rx, rx * 0.24, 'rgba(20,16,40,0.22)');
+// Ground-contact shadow: a wide soft pool plus a darker core right under
+// the element, so things sit ON the ground instead of floating over it.
+// strength 0..1 scales with depth (nearer = darker, crisper).
+export function shadowEllipse(ctx, x, y, rx, strength = 0.6) {
+  ellipse(ctx, x, y, rx * 1.18, rx * 0.3, `rgba(20,16,40,${0.1 + 0.1 * strength})`);
+  ellipse(ctx, x, y, rx * 0.78, rx * 0.2, `rgba(16,12,36,${0.16 + 0.2 * strength})`);
 }

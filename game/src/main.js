@@ -1,12 +1,15 @@
 // Second Glance — game controller.
-// 160 campaign puzzles across 10 worlds, a date-seeded Daily, penalty-free
-// Zen, 90-second Blitz chains and a magnifying Hint Lens mode. Click either
-// picture; found differences ring gold on both. H hint, Z lens, P pause,
-// L atlas, N next, M mute, Esc close.
+// 240 campaign puzzles across 10 worlds (differences grow 5 -> 11 per
+// world), a date-seeded Daily, penalty-free Zen, 90-second Blitz chains and
+// a magnifying Hint Lens mode, plus Cartographer's Badges and Field Notes
+// (12 lie types, counted as you catch them) persisted in localStorage.
+// Click either picture; found differences ring gold on both. H hint,
+// Z lens, P pause, L atlas, B badges, N next, M mute, Esc close.
 import { WORLDS, TOTAL_PUZZLES, PUZZLES_PER_WORLD } from './worlds.js';
 import { campaignPuzzle, dailyPuzzle, freePuzzle, hitDiff, validatePuzzle, W, H } from './scene.js';
 import { renderScene, drawMarker, drawHintPulse, drawMistake } from './render.js';
 import { sfx, setMuted, isMuted } from './audio.js';
+import { BADGES, emptyStats, newlyUnlocked, fieldNotesRows } from './badges.js';
 
 const $ = (id) => document.getElementById(id);
 const cvA = $('cv-a'), cvB = $('cv-b'), fx = $('fx');
@@ -26,7 +29,9 @@ const S = {
   puzzle: null, found: new Set(), foundAt: new Map(),
   score: 0, streak: 0, mistakes: 0, hints: 0,
   startedAt: 0, elapsedBefore: 0, paused: false, over: false, won: false,
-  blitzLeft: 90, blitzChain: 0, zenSeed: 1,
+  blitzEndsAt: 0, blitzChain: 0, zenSeed: 1,
+  stats: { ...emptyStats(), ...store.get('stats', {}) },
+  badges: new Set(store.get('badges', [])),
   hintId: null, hintUntil: 0, mistakesFx: [], particles: [],
   lensOn: false, lensPanel: null, staged: false,
 };
@@ -37,6 +42,22 @@ const todayStr = () => {
 };
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const multiplier = () => Math.min(5, 1 + Math.floor(S.streak / 3));
+// Blitz runs on the wall clock (a deadline timestamp), never on frame
+// counts, so a slow frame or a backgrounded tab cannot stretch the 90s.
+const blitzLeft = () => Math.max(0, (S.blitzEndsAt - performance.now()) / 1000);
+function saveStats() { store.set('stats', S.stats); store.set('badges', [...S.badges]); }
+function updateBadgeButton() {
+  $('btn-badges').innerHTML = `✦ Badges <b>${S.badges.size}/${BADGES.length}</b> <kbd>B</kbd>`;
+}
+// Award any badges the latest stats have earned; returns the new ones.
+function awardBadges() {
+  const fresh = newlyUnlocked(S.stats, S.badges);
+  for (const b of fresh) S.badges.add(b.id);
+  if (fresh.length) { saveStats(); updateBadgeButton(); }
+  return fresh;
+}
+const badgeToast = (fresh) => fresh.length
+  ? ` <b>Badge unlocked: ${fresh.map((b) => b.icon + ' ' + b.name).join(', ')}</b>` : '';
 
 function setMessage(html) { $('message').innerHTML = html; }
 
@@ -74,7 +95,7 @@ function startMode(mode, keepScore = false) {
     S.zenSeed = (Date.now() % 100000) + 1;
     nextZen();
   } else if (mode === 'blitz') {
-    S.blitzLeft = 90; S.blitzChain = 0;
+    S.blitzEndsAt = performance.now() + 90_000; S.blitzChain = 0;
     nextBlitz();
   } else if (mode === 'lens') {
     S.zenSeed = (Date.now() % 100000) + 7;
@@ -148,13 +169,16 @@ function onFind(d, panel) {
   S.streak++;
   const pts = 100 * multiplier();
   S.score += pts;
-  if (S.mode === 'blitz') S.blitzLeft += 8;
+  if (S.mode === 'blitz') S.blitzEndsAt += 8_000; // +8s on the wall clock
+  S.stats.found++; S.stats.byType[d.type] = (S.stats.byType[d.type] || 0) + 1;
+  S.stats.streakBest = Math.max(S.stats.streakBest, S.streak);
+  const fresh = awardBadges(); if (!fresh.length) saveStats();
   sfx.find(S.streak);
   burst(panel === 'a' ? d.ax : d.bx, panel === 'a' ? d.ay : d.by, panel);
   const left = S.puzzle.diffs.length - S.found.size;
-  setMessage(left > 0
+  setMessage((left > 0
     ? `<b>+${pts}</b> — ${d.label}. <b>${left}</b> still hiding.`
-    : `<b>+${pts}</b> — that was the last one!`);
+    : `<b>+${pts}</b> — that was the last one!`) + badgeToast(fresh));
   updateHud();
   if (left === 0) completePuzzle();
 }
@@ -167,15 +191,23 @@ function completePuzzle() {
   const timeBonus = S.mode === 'zen' ? 0 : Math.max(0, 300 - secs * 2);
   S.score += timeBonus;
   sfx.complete(); confetti();
+  S.stats.solved++;
+  if (S.mistakes === 0 && S.hints === 0) S.stats.perfect++;
+  if (S.mode === 'daily') S.stats.dailySolved++;
+  if (!S.stats.worldsSolved.includes(S.puzzle.world.id)) S.stats.worldsSolved.push(S.puzzle.world.id);
   if (S.mode === 'campaign') {
     S.stars[S.index] = Math.max(S.stars[S.index] || 0, stars);
     store.set('stars', S.stars);
+    S.stats.stars = Object.values(S.stars).reduce((a, b) => a + b, 0);
   }
+  const freshBadges = awardBadges(); if (!freshBadges.length) saveStats();
   if (S.mode === 'blitz') {
     S.blitzChain++;
-    setMessage(`Chain <b>${S.blitzChain}</b> cleared in ${fmtTime(secs)}! Next picture…`);
+    S.stats.blitzChainBest = Math.max(S.stats.blitzChainBest, S.blitzChain);
+    awardBadges(); saveStats();
+    setMessage(`Chain <b>${S.blitzChain}</b> cleared in ${fmtTime(secs)}! Next picture…` + badgeToast(freshBadges));
     updateHud();
-    setTimeout(() => { if (S.mode === 'blitz' && S.blitzLeft > 0) nextBlitz(); }, 1400);
+    setTimeout(() => { if (S.mode === 'blitz' && blitzLeft() > 0) nextBlitz(); }, 1400);
     return;
   }
   updateHud();
@@ -214,7 +246,7 @@ function onMistake(x, y, panel) {
   S.mistakes++; S.streak = 0;
   S.mistakesFx.push({ x, y, panel, at: performance.now() });
   sfx.mistake();
-  if (S.mode === 'blitz') S.blitzLeft = Math.max(0, S.blitzLeft - 3);
+  if (S.mode === 'blitz') S.blitzEndsAt -= 3_000; // mistake: -3s, wall clock
   if (S.mode !== 'zen') S.score = Math.max(0, S.score - 40);
   setMessage(S.mode === 'zen' ? 'Not there — no penalty in Zen.' : '<b>−40</b> — nothing differs there. Streak reset.');
   updateHud();
@@ -299,12 +331,31 @@ function showAtlas() {
     html += '</div></div>';
   });
   showOverlay('The Atlas',
-    `${done} of ${TOTAL_PUZZLES} puzzles solved · ${totalStars} of ${TOTAL_PUZZLES * 3} stars. Differences grow from 5 to 10 across each world.`,
+    `${done} of ${TOTAL_PUZZLES} puzzles solved · ${totalStars} of ${TOTAL_PUZZLES * 3} stars. Differences grow from 5 to 11 across each world (24 puzzles per world).`,
     html, [{ label: 'Close', gold: true, fn: hideOverlay }]);
   document.querySelectorAll('.level-btn').forEach((b) => b.onclick = () => {
     S.index = Number(b.dataset.idx); store.set('index', S.index);
     hideOverlay(); startMode('campaign', true);
   });
+}
+
+function showBadges() {
+  const badgeHtml = BADGES.map((b) => {
+    const got = S.badges.has(b.id), v = Math.min(b.value(S.stats), b.goal);
+    return `<div class="badge-card ${got ? 'got' : ''}">
+      <span class="badge-icon">${b.icon}</span>
+      <div><b>${b.name}</b><small>${b.desc}</small>
+      <span class="badge-prog">${got ? 'earned' : `${v} / ${b.goal}`}</span></div></div>`;
+  }).join('');
+  const notesHtml = fieldNotesRows(S.stats).map((r) =>
+    `<div class="note-row ${r.count ? 'seen' : ''}"><span class="note-count">${r.count}×</span>
+     <div><b>${r.label}</b><small>${r.note}</small></div></div>`).join('');
+  showOverlay("Cartographer's Badges",
+    `${S.badges.size} of ${BADGES.length} badges earned · ${S.stats.found} differences caught · ${S.stats.solved} puzzles solved · best streak ${S.stats.streakBest}.`,
+    `<div class="badge-grid">${badgeHtml}</div>
+     <h3 class="notes-title">Field Notes — the twelve ways a picture can lie</h3>
+     <div class="notes">${notesHtml}</div>`,
+    [{ label: 'Back to looking', gold: true, fn: hideOverlay }]);
 }
 
 function showHelp() {
@@ -313,8 +364,9 @@ function showHelp() {
       <li>Click a difference in <b>either</b> picture — gold rings mark it on both.</li>
       <li>Twelve kinds of lie: vanished, appeared, colour, size, moved, flipped, pattern, count, light, number, shape and shadow.</li>
       <li>Streaks raise your multiplier to ×5. Mistakes cost 40, hints 150 (free in Zen and Lens).</li>
-      <li><b>Campaign</b> 160 puzzles · <b>Daily</b> one seeded puzzle a day · <b>Zen</b> no timer · <b>Blitz</b> 90-second chains · <b>Hint Lens</b> magnifier, 9 differences.</li>
-      <li>Keys: <b>H</b> hint · <b>Z</b> lens · <b>P</b> pause · <b>L</b> atlas · <b>N</b> next · <b>M</b> mute · <b>Esc</b> close.</li>
+      <li><b>Campaign</b> 240 puzzles (10 worlds × 24, 5→11 differences) · <b>Daily</b> one seeded puzzle a day · <b>Zen</b> no timer · <b>Blitz</b> 90-second chains · <b>Hint Lens</b> magnifier, 9 differences.</li>
+      <li>Earn <b>Cartographer's Badges</b> and fill your <b>Field Notes</b> — every kind of lie you catch is counted. Press <b>B</b>.</li>
+      <li>Keys: <b>H</b> hint · <b>Z</b> lens · <b>P</b> pause · <b>L</b> atlas · <b>B</b> badges · <b>N</b> next · <b>M</b> mute · <b>Esc</b> close.</li>
     </ul>`,
     [{ label: 'Start looking', gold: true, fn: hideOverlay }]);
 }
@@ -324,10 +376,13 @@ function togglePause() {
   S.paused = !S.paused;
   if (S.paused) {
     S.elapsedBefore = elapsed();
+    if (S.mode === 'blitz') S.blitzPausedLeft = blitzLeft();
     showOverlay('Paused', 'The pictures will wait. They are good at that.', '',
       [{ label: '▶ Resume', gold: true, fn: () => { hideOverlay(); togglePause(); } }]);
   } else {
     S.startedAt = performance.now();
+    if (S.mode === 'blitz' && S.blitzPausedLeft != null)
+      S.blitzEndsAt = performance.now() + S.blitzPausedLeft * 1000;
   }
   $('btn-pause').textContent = S.paused ? '▶ Resume' : '❚❚ Pause';
 }
@@ -343,6 +398,7 @@ $('btn-lens').onclick = () => {
 $('btn-pause').onclick = togglePause;
 $('btn-restart').onclick = () => startMode(S.mode, true);
 $('btn-levels').onclick = showAtlas;
+$('btn-badges').onclick = showBadges;
 $('btn-next').onclick = nextPuzzle;
 $('btn-sound').onclick = () => {
   setMuted(!isMuted());
@@ -356,6 +412,7 @@ document.addEventListener('keydown', (ev) => {
   else if (k === 'z') $('btn-lens').click();
   else if (k === 'p') togglePause();
   else if (k === 'l') showAtlas();
+  else if (k === 'b') showBadges();
   else if (k === 'n' && S.won) nextPuzzle();
   else if (k === 'm') $('btn-sound').click();
   else if (k === '?') showHelp();
@@ -404,13 +461,13 @@ function frame(now) {
   if (S.mode === 'zen') {
     $('timer').textContent = '∞'; $('timer-label').textContent = 'zen';
   } else if (S.mode === 'blitz' && !S.over) {
-    if (!S.paused) S.blitzLeft -= 1 / 60;
-    $('timer').textContent = fmtTime(Math.max(0, S.blitzLeft));
+    const left = S.paused ? (S.blitzPausedLeft ?? blitzLeft()) : blitzLeft();
+    $('timer').textContent = fmtTime(left);
     $('timer-label').textContent = 'blitz left';
-    $('timer').style.color = S.blitzLeft < 12 ? '#ef476f' : '';
-    const sec = Math.ceil(S.blitzLeft);
+    $('timer').style.color = left < 12 ? '#ef476f' : '';
+    const sec = Math.ceil(left);
     if (sec !== lastTickSecond && sec <= 5 && sec > 0) { lastTickSecond = sec; sfx.tick(); }
-    if (S.blitzLeft <= 0 && !S.over) {
+    if (left <= 0 && !S.over && !S.paused) {
       S.over = true;
       showOverlay('Time!', `Blitz over — you chained ${S.blitzChain} puzzle${S.blitzChain === 1 ? '' : 's'}.`,
         `<div class="stat-row"><span>Score <b>${S.score.toLocaleString('en-US')}</b></span><span>Chain <b>${S.blitzChain}</b></span></div>`,
@@ -429,9 +486,9 @@ function frame(now) {
 function stageShot(n) {
   S.staged = true;
   const shots = {
-    1: { mode: 'campaign', index: 5, found: 3, score: 1250, streak: 3, time: '1:24',
+    1: { mode: 'campaign', index: 11, found: 4, score: 1250, streak: 3, time: '1:24',
          msg: '<b>+200</b> — a colour changed. <b>{left}</b> still hiding.' },
-    2: { mode: 'campaign', index: 21, found: 4, score: 2100, streak: 4, time: '2:07',
+    2: { mode: 'campaign', index: 41, found: 4, score: 2100, streak: 4, time: '2:07',
          msg: '<b>+200</b> — a light toggled. <b>{left}</b> still hiding.' },
     3: { mode: 'daily', found: 4, score: 1750, streak: 2, time: '1:48',
          msg: '<b>+100</b> — something vanished. <b>{left}</b> still hiding.' },
@@ -451,6 +508,12 @@ function stageShot(n) {
     loadPuzzle(freePuzzle('blitz-shot-clockwork', 9, 6), 'Blitz chain 4 · +8s per find');
   }
   S.score = cfg.score; S.streak = cfg.streak;
+  S.stats = { ...emptyStats(), found: 137, solved: 21, perfect: 4, streakBest: 9,
+    blitzChainBest: 3, dailySolved: 2, worldsSolved: ['harbour', 'market', 'reef', 'canal', 'clockwork'],
+    stars: 58, byType: { missing: 14, added: 12, colour: 18, size: 11, moved: 13, flipped: 6,
+      pattern: 8, count: 12, light: 15, number: 4, shape: 13, shadow: 11 } };
+  S.badges = new Set(BADGES.filter((b) => b.test(S.stats)).map((b) => b.id));
+  updateBadgeButton();
   S.puzzle.diffs.slice(0, cfg.found).forEach((d) => {
     S.found.add(d.id); S.foundAt.set(d.id, performance.now() - 1000);
   });
@@ -461,6 +524,9 @@ function stageShot(n) {
 }
 
 const params = new URLSearchParams(location.search);
+updateBadgeButton();
 if (params.has('shot')) stageShot(Number(params.get('shot')) || 1);
 else startMode('campaign');
+if (location.hash === '#badges') showBadges();
+else if (location.hash === '#atlas') showAtlas();
 requestAnimationFrame(frame);
