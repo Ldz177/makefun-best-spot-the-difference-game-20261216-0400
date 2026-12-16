@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second Glance — The Cartographer's Atlas of Almosts</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <div class="seal" aria-hidden="true">◉</div>
+      <div>
+        <h1>Second Glance</h1>
+        <p class="tag">The Cartographer's Atlas of Almosts · 160 puzzles · 10 worlds · 12 ways a picture can lie</p>
+      </div>
+    </div>
+    <nav id="modes" aria-label="Game modes">
+      <button data-mode="campaign" class="mode active">Campaign</button>
+      <button data-mode="daily" class="mode">Daily</button>
+      <button data-mode="zen" class="mode">Zen</button>
+      <button data-mode="blitz" class="mode">Blitz</button>
+      <button data-mode="lens" class="mode">Hint Lens</button>
+    </nav>
+  </header>
+
+  <section id="hud" aria-live="polite">
+    <div class="hud-cell wide">
+      <span class="hud-label" id="world-label">Ember Harbour</span>
+      <span class="hud-sub" id="puzzle-label">Puzzle 1 of 160</span>
+    </div>
+    <div class="hud-cell remain-cell">
+      <span class="remain-num" id="remain">5</span>
+      <span class="hud-label">still hiding</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-big" id="found">0 / 5</span>
+      <span class="hud-label">found</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-big" id="timer">0:00</span>
+      <span class="hud-label" id="timer-label">time</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-big" id="score">0</span>
+      <span class="hud-label">score</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-big" id="streak">×1</span>
+      <span class="hud-label">streak</span>
+    </div>
+    <div class="hud-cell dots-cell">
+      <div id="dots" aria-hidden="true"></div>
+      <span class="hud-label" id="stars-label">find them all</span>
+    </div>
+  </section>
+
+  <main id="stage">
+    <figure class="panel">
+      <figcaption><span class="panel-tag">I</span> The Original</figcaption>
+      <div class="canvas-wrap"><canvas id="cv-a" width="800" height="600"></canvas></div>
+    </figure>
+    <div id="vs" aria-hidden="true"><span>≠</span></div>
+    <figure class="panel">
+      <figcaption><span class="panel-tag alt">II</span> The Almost</figcaption>
+      <div class="canvas-wrap"><canvas id="cv-b" width="800" height="600"></canvas></div>
+    </figure>
+    <canvas id="fx" width="1600" height="700" aria-hidden="true"></canvas>
+    <div id="lens" aria-hidden="true"><canvas id="lens-cv" width="220" height="220"></canvas></div>
+  </main>
+
+  <footer id="controls">
+    <button id="btn-hint" class="ctl gold">🔍 Hint <kbd>H</kbd> <span class="cost">−150</span></button>
+    <button id="btn-lens" class="ctl">◎ Lens <kbd>Z</kbd></button>
+    <button id="btn-pause" class="ctl">❚❚ Pause <kbd>P</kbd></button>
+    <button id="btn-restart" class="ctl">↺ Restart</button>
+    <button id="btn-levels" class="ctl">▦ Atlas <kbd>L</kbd></button>
+    <button id="btn-sound" class="ctl">♪ Sound on</button>
+    <span id="message" role="status">Click a difference in either picture.</span>
+    <button id="btn-next" class="ctl gold hidden">Next puzzle →</button>
+  </footer>
+
+  <div id="overlay" class="hidden" role="dialog" aria-modal="true">
+    <div id="overlay-card">
+      <h2 id="ov-title">Atlas</h2>
+      <p id="ov-sub"></p>
+      <div id="ov-body"></div>
+      <div id="ov-actions"></div>
+    </div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
