@@ -1,12 +1,15 @@
 // Second Glance — The Cartographer's Atlas of Almosts (Node 22, standard
-// library only). A spot-the-difference game: 160 procedurally generated
+// library only). A spot-the-difference game: 240 procedurally generated
 // puzzles across 10 hand-painted canvas worlds, 12 difference types
 // (vanished / appeared / colour / size / moved / flipped / pattern / count /
 // light / number / shape / shadow), 5 modes (Campaign, Daily, Zen, Blitz,
-// Hint Lens), streak multipliers, hints, a magnifying lens, synthesised
+// Hint Lens), 12 Cartographer's Badges with Field Notes counting each of
+// the 12 lie types you catch, streak multipliers, hints, a magnifying lens,
+// depth-aware placement with horizon haze and ground-contact shadows,
+// synthesised
 // WebAudio sound and localStorage progress — all static files under game/,
 // no library, no network. Every puzzle is seeded and auto-validated
-// (dev/test-logic.mjs proves all 160 campaign puzzles, 365 dailies and 900
+// (dev/test-logic.mjs proves all 240 campaign puzzles, 365 dailies and 900
 // free-mode puzzles: exact difference counts, in bounds, non-overlapping,
 // clickable). This program copies game/ and screenshots/ to /output and
 // writes /output/dossier.json with the vendored make.fun library.
